@@ -1,0 +1,17 @@
+/** Error that carries an HTTP status code. */
+class ApiError extends Error {
+  constructor(statusCode, message) {
+    super(message);
+    this.statusCode = statusCode;
+  }
+
+  static badRequest(msg = 'Bad request') { return new ApiError(400, msg); }
+  static unauthorized(msg = 'Unauthorized') { return new ApiError(401, msg); }
+  static forbidden(msg = 'Forbidden') { return new ApiError(403, msg); }
+  static notFound(msg = 'Not found') { return new ApiError(404, msg); }
+  static conflict(msg = 'Already exists') { return new ApiError(409, msg); }
+  static tooMany(msg = 'Too many requests') { return new ApiError(429, msg); }
+  static unavailable(msg = 'Service unavailable') { return new ApiError(503, msg); }
+}
+
+module.exports = ApiError;

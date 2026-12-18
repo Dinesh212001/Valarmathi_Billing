@@ -1,0 +1,51 @@
+
+name: valarmathi_industries
+description: "Valarmathi Industries Billing Software"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  http: ^1.2.2
+  url_launcher: ^6.3.2
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.5.6
+  file_picker: ^13.4.1
+  excel: ^4.0.6
+  fl_chart: ^1.3.2
+  pdf: ^3.12.0
+  share_plus: ^13.3.1
+  cross_file: ^0.3.5
+  go_router: ^18.1.5
+  docx_dart: ^1.2.0
+  printing: ^5.14.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/sidebar_furniture_footer.png
+    - assets/images/valarmathi_logo_horizontal.png
+    - assets/images/valarmathi_industries_logo.png
+    - assets/images/furniture_dashboard_banner.png
+    - assets/images/Venkateswara.png
+    - assets/fonts/calibri.ttf
+    - assets/fonts/calibrib.ttf
+  fonts:
+    - family: Calibri
+      fonts:
+        - asset: assets/fonts/calibri.ttf
+        - asset: assets/fonts/calibrib.ttf
+          weight: 700

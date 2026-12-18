@@ -1,0 +1,17 @@
+
+# secrets
+.env
+backend/.env
+
+# node
+node_modules/
+
+# flutter / android generated
+frontend/build/
+frontend/.dart_tool/
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/local.properties
+frontend/.flutter-plugins*
+*.log
+.DS_Store

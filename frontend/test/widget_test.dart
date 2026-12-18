@@ -1,0 +1,16 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:valarmathi_industries/main.dart';
+
+void main() {
+  testWidgets('App opens on the Login page', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const ValarmathiIndustriesApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome Back!'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+  });
+}
