@@ -25,6 +25,7 @@ class FurnitureProduct {
   // New separate dimension fields.
   double? length;
   double? width;
+  double? depth;
   double? height;
   String dimensionUnit;
 
@@ -49,6 +50,7 @@ class FurnitureProduct {
     required this.dimensions,
     this.length,
     this.width,
+    this.depth,
     this.height,
     this.dimensionUnit = 'cm',
     this.hsnCode = '',
@@ -74,6 +76,7 @@ class FurnitureProduct {
       dimensions: apiStr(json['dimensions']),
       length: apiNullableDouble(json['length']),
       width: apiNullableDouble(json['width']),
+      depth: apiNullableDouble(json['depth']),
       height: apiNullableDouble(json['height']),
       dimensionUnit: json['dimensionUnit']?.toString() ?? 'cm',
       hsnCode: apiStr(json['hsnCode']),
@@ -87,6 +90,26 @@ class FurnitureProduct {
   }
 
   String get dimensionsInInches {
+    // Length / Width / Depth / Height - show only what was entered, with its letter.
+    if (length != null || width != null || depth != null || height != null) {
+      final unit = dimensionUnit.toLowerCase();
+      double conv(double v) {
+        if (unit == 'cm') return v / 2.54;
+        if (unit == 'feet') return v * 12;
+        return v;
+      }
+
+      String fmt(double v) =>
+          v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+      final parts = <String>[
+        if (length != null) 'L ${fmt(conv(length!))}',
+        if (width != null) 'W ${fmt(conv(width!))}',
+        if (depth != null) 'D ${fmt(conv(depth!))}',
+        if (height != null) 'H ${fmt(conv(height!))}',
+      ];
+      return '${parts.join(' x ')} inches';
+    }
+
     double? l = length;
     double? w = width;
     double? h = height;
@@ -295,6 +318,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     dimensions: p.dimensions,
                     length: p.length,
                     width: p.width,
+                    depth: p.depth,
                     height: p.height,
                     dimensionUnit: p.dimensionUnit,
                     price: p.price,
@@ -340,6 +364,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
               dimensions: p.dimensions,
               length: p.length,
               width: p.width,
+              depth: p.depth,
               height: p.height,
               dimensionUnit: p.dimensionUnit,
               price: p.price,
@@ -1105,7 +1130,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
           'dimensions': updatedProduct.dimensions,
           'length': updatedProduct.length,
           'width': updatedProduct.width,
+          'depth': updatedProduct.depth,
           'height': updatedProduct.height,
+          'categoryName': updatedProduct.category,
           'dimensionUnit': updatedProduct.dimensionUnit,
           'hsnCode': updatedProduct.hsnCode,
           'gstRate': updatedProduct.gstRate,
@@ -1780,7 +1807,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   late final TextEditingController materialController;
   late final TextEditingController lengthController;
   late final TextEditingController widthController;
+  late final TextEditingController depthController;
   late final TextEditingController heightController;
+  final TextEditingController newCategoryController = TextEditingController();
+  bool addingCategory = false;
 
   late String selectedDimensionUnit;
   late final TextEditingController hsnCodeController;
@@ -1866,6 +1896,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       text: (product?.width ?? oldValue(1))?.toString() ?? '',
     );
 
+    depthController = TextEditingController(
+      text: product?.depth?.toString() ?? '',
+    );
+
     heightController = TextEditingController(
       text: (product?.height ?? oldValue(2))?.toString() ?? '',
     );
@@ -1887,7 +1921,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       text: product?.minimumStock.toString() ?? '5',
     );
 
-    selectedCategory = product?.category ?? widget.categories.first;
+    final realCategories =
+        widget.categories.where((c) => c != 'All Products').toList();
+    selectedCategory =
+        product?.category ?? (realCategories.isNotEmpty ? realCategories.first : '');
+    // No category exists yet (fresh DB) -> start with the "new category" box.
+    addingCategory = selectedCategory.isEmpty;
   }
 
   @override
@@ -1897,7 +1936,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     materialController.dispose();
     lengthController.dispose();
     widthController.dispose();
+    depthController.dispose();
     heightController.dispose();
+    newCategoryController.dispose();
     hsnCodeController.dispose();
     productionCostController.dispose();
     priceController.dispose();
@@ -2056,20 +2097,31 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
 
+    if (addingCategory && newCategoryController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter the new category name.')),
+      );
+      return;
+    }
+
     final length = double.tryParse(lengthController.text.trim());
     final width = double.tryParse(widthController.text.trim());
+    final depth = double.tryParse(depthController.text.trim());
     final height = double.tryParse(heightController.text.trim());
 
     final dimensionParts = [
       if (length != null) 'L: $length',
       if (width != null) 'W: $width',
+      if (depth != null) 'D: $depth',
       if (height != null) 'H: $height',
     ];
 
     final product = FurnitureProduct(
       code: codeController.text.trim(),
       name: nameController.text.trim(),
-      category: selectedCategory,
+      category: addingCategory
+          ? newCategoryController.text.trim()
+          : selectedCategory,
       material: materialController.text.trim(),
 
       // Keep the old dimensions text field for compatibility.
@@ -2080,6 +2132,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       // Save the new separate dimension values.
       length: length,
       width: width,
+      depth: depth,
       height: height,
       dimensionUnit: selectedDimensionUnit,
 
@@ -2171,25 +2224,51 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 const SizedBox(height: 16),
 
                                 DropdownButtonFormField<String>(
-                                  initialValue: selectedCategory,
+                                  initialValue: addingCategory
+                                      ? '__new__'
+                                      : (widget.categories.contains(selectedCategory)
+                                          ? selectedCategory
+                                          : null),
                                   decoration: _decoration(
                                     'Category',
                                     icon: Icons.category_outlined,
                                   ),
-                                  items: widget.categories.map((category) {
-                                    return DropdownMenuItem<String>(
-                                      value: category,
-                                      child: Text(category),
-                                    );
-                                  }).toList(),
+                                  items: [
+                                    ...widget.categories
+                                        .where((c) => c != 'All Products')
+                                        .map((category) {
+                                      return DropdownMenuItem<String>(
+                                        value: category,
+                                        child: Text(category),
+                                      );
+                                    }),
+                                    const DropdownMenuItem<String>(
+                                      value: '__new__',
+                                      child: Text('+ Add new category'),
+                                    ),
+                                  ],
                                   onChanged: (value) {
                                     if (value == null) return;
 
                                     setState(() {
-                                      selectedCategory = value;
+                                      if (value == '__new__') {
+                                        addingCategory = true;
+                                      } else {
+                                        addingCategory = false;
+                                        selectedCategory = value;
+                                      }
                                     });
                                   },
                                 ),
+                                if (addingCategory) ...[
+                                  const SizedBox(height: 12),
+                                  _textField(
+                                    controller: newCategoryController,
+                                    label: 'New Category Name',
+                                    hint: 'Example: Wardrobe',
+                                    icon: Icons.add_circle_outline,
+                                  ),
+                                ],
                                 const SizedBox(height: 16),
 
                                 _textField(
@@ -2253,7 +2332,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 LayoutBuilder(
                                   builder: (context, constraints) {
                                     final fieldWidth =
-                                        (constraints.maxWidth - 24) / 3;
+                                        constraints.maxWidth < 520
+                                            ? (constraints.maxWidth - 12) / 2
+                                            : (constraints.maxWidth - 36) / 4;
 
                                     return Wrap(
                                       spacing: 12,
@@ -2288,6 +2369,28 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                             label: 'Width',
                                             hint: 'Width',
                                             icon: Icons.width_normal,
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            validator: (value) {
+                                              if (value == null ||
+                                                  value.trim().isEmpty)
+                                                return null;
+                                              return _numberValidator(
+                                                value,
+                                                integer: false,
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: fieldWidth,
+                                          child: _textField(
+                                            controller: depthController,
+                                            label: 'Depth',
+                                            hint: 'Depth',
+                                            icon: Icons.swap_horiz,
                                             keyboardType:
                                                 const TextInputType.numberWithOptions(
                                                   decimal: true,

@@ -1,4 +1,3 @@
-
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
@@ -101,9 +100,16 @@ const accountScope = asyncHandler(async (req, res, next) => {
         )
       );
 
+    // Creating a product is allowed in Overall mode: the form picks the
+    // business account(s) and the service links the product to them.
+    const createsProduct =
+      req.method === 'POST' &&
+      /^\/api\/products\/?(\?.*)?$/.test(req.originalUrl);
+
     if (
       !['GET', 'HEAD'].includes(req.method) &&
-      !(editsDocument && documentRoute)
+      !(editsDocument && documentRoute) &&
+      !createsProduct
     ) {
       throw ApiError.badRequest(
         'Select one account to create or change anything (Overall is view only)'

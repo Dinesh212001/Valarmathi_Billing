@@ -1,4 +1,3 @@
-
 const db = require('../../config/db');
 
 const badRequest = (message) =>
@@ -80,6 +79,7 @@ const parseParty = (body = {}) => {
     deliveryState,
     creditLimit,
     openingBalance,
+    createdAt: parseDate(body.createdAt),
     isActive: body.isActive !== false,
   };
 };
@@ -379,7 +379,8 @@ exports.create = async ({ body, user }) => {
       credit_limit,
       opening_balance,
       is_active,
-      created_by
+      created_by,
+      created_at
     )
     VALUES (
       $1,
@@ -397,7 +398,8 @@ exports.create = async ({ body, user }) => {
       $12,
       $13,
       $14,
-      $15
+      $15,
+      COALESCE($16::date::timestamptz, now())
     )
     RETURNING id
     `,
@@ -417,6 +419,7 @@ exports.create = async ({ body, user }) => {
       p.openingBalance,
       p.isActive,
       user.id,
+      p.createdAt,
     ]
   );
 
@@ -455,8 +458,9 @@ exports.update = async ({ id, body }) => {
       gstin = $11,
       credit_limit = $12,
       is_active = $13,
+      created_at = COALESCE($14::date::timestamptz, created_at),
       updated_at = now()
-    WHERE id = $14
+    WHERE id = $15
     RETURNING id
     `,
     [
@@ -473,6 +477,7 @@ exports.update = async ({ id, body }) => {
       p.gstin,
       p.creditLimit,
       p.isActive,
+      p.createdAt,
       partyId,
     ]
   );

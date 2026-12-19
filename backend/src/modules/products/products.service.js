@@ -5,7 +5,7 @@ const productFields = `
   id, code, name, category_id AS "categoryId",
   inventory_type AS "inventoryType",
   material, dimensions,
-  length, width, height,
+  length, width, depth, height,
   dimension_unit AS "dimensionUnit",
   hsn_code AS "hsnCode",
   gst_rate AS "gstRate", unit,
@@ -74,6 +74,7 @@ const getProductData = (body) => {
   const dimensionFieldsProvided = [
     'length',
     'width',
+    'depth',
     'height',
     'dimensionUnit',
   ].some((field) => Object.prototype.hasOwnProperty.call(body, field));
@@ -81,8 +82,9 @@ const getProductData = (body) => {
   const length = numberValue(body.length, 'length', null);
   const width = numberValue(body.width, 'width', null);
   const height = numberValue(body.height, 'height', null);
+  const depth = numberValue(body.depth, 'depth', null);
 
-  const dimensionValues = [length, width, height];
+  const dimensionValues = [length, width, depth, height];
   if (dimensionValues.some((value) => value !== null && value <= 0)) {
     throw ApiError.badRequest('Dimensions must be greater than zero');
   }
@@ -106,8 +108,8 @@ const getProductData = (body) => {
       : 'cm'
   );
 
-  if (!['cm', 'inches'].includes(dimensionUnit)) {
-    throw ApiError.badRequest('Dimension unit must be cm or inches');
+  if (!['cm', 'inches', 'feet'].includes(dimensionUnit)) {
+    throw ApiError.badRequest('Dimension unit must be cm, inches or feet');
   }
 
   return {
@@ -120,9 +122,11 @@ const getProductData = (body) => {
     dimensions: body.dimensions || null,
     length,
     width,
+    depth,
     height,
     dimensionUnit,
     dimensionFieldsProvided,
+    categoryName: typeof body.categoryName === 'string' ? body.categoryName.trim().slice(0, 80) : '',
     hsnCode,
     gstRate,
     unit: body.unit || 'Pc(s)',
@@ -131,6 +135,27 @@ const getProductData = (body) => {
     minStockLevel,
     totalStock,
   };
+};
+
+// Typed-in category: reuse the existing one (any letter case) or create it.
+const resolveCategoryId = async (client, p) => {
+  if (p.categoryId || !p.categoryName) return p.categoryId;
+  const found = await client.query(
+    'SELECT id FROM product_categories WHERE lower(name) = lower($1)',
+    [p.categoryName]
+  );
+  if (found.rows.length) return Number(found.rows[0].id);
+  const created = await client.query(
+    `INSERT INTO product_categories (name) VALUES ($1)
+     ON CONFLICT DO NOTHING RETURNING id`,
+    [p.categoryName]
+  );
+  if (created.rows.length) return Number(created.rows[0].id);
+  const again = await client.query(
+    'SELECT id FROM product_categories WHERE lower(name) = lower($1)',
+    [p.categoryName]
+  );
+  return Number(again.rows[0].id);
 };
 
 exports.categories = async () => {
@@ -151,7 +176,7 @@ exports.list = async ({ search, businessAccountIds = [], hasAccountFilter = fals
             p.category_id AS "categoryId",
             p.inventory_type AS "inventoryType",
             p.material, p.dimensions,
-            p.length, p.width, p.height,
+            p.length, p.width, p.depth, p.height,
             p.dimension_unit AS "dimensionUnit",
             p.hsn_code AS "hsnCode",
             p.gst_rate AS "gstRate", p.unit,
@@ -223,28 +248,33 @@ exports.create = async (body, context = {}) => {
     authorizedAccountIds: context.authorizedAccountIds,
     defaultAccountIds: context.hasAccountFilter ? context.scopedAccountIds : [],
   });
+  if (businessAccountIds.length === 0) {
+    throw ApiError.badRequest('Select at least one business account for this product');
+  }
+
   const client = await db.pool.connect();
 
   try {
     await client.query('BEGIN');
+    p.categoryId = await resolveCategoryId(client, p);
 
     const { rows } = await client.query(
       `INSERT INTO products (
          code, name, category_id, inventory_type, material, dimensions,
          length, width, height, dimension_unit,
          hsn_code, gst_rate, unit, selling_price,
-         production_cost, min_stock_level, total_stock
+         production_cost, min_stock_level, total_stock, depth
        )
        VALUES (
          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-         $11,$12,$13,$14,$15,$16,$17
+         $11,$12,$13,$14,$15,$16,$17,$18
        )
        RETURNING ${productFields}`,
       [
         p.code, p.name, p.categoryId, p.inventoryType,
         p.material, p.dimensions, p.length, p.width, p.height,
         p.dimensionUnit, p.hsnCode, p.gstRate, p.unit,
-        p.sellingPrice, p.productionCost, p.minStockLevel, p.totalStock,
+        p.sellingPrice, p.productionCost, p.minStockLevel, p.totalStock, p.depth,
       ]
     );
 
@@ -259,8 +289,25 @@ exports.create = async (body, context = {}) => {
       );
     }
 
+    // Opening stock goes to EVERY selected account (stock 10 + 3 accounts
+    // = 10 in each). It is written to the stock ledger, which updates
+    // account_stock, which is what Inventory reads.
+    if (p.totalStock > 0) {
+      for (const accountId of businessAccountIds) {
+        await client.query(
+          `INSERT INTO stock_movements (
+             business_account_id, product_id, movement_type, quantity,
+             ref_type, notes, created_by
+           )
+           VALUES ($1, $2, 'opening', $3, 'product_create',
+                   'Opening stock on product creation', $4)`,
+          [accountId, product.id, p.totalStock, context.userId || null]
+        );
+      }
+    }
+
     await client.query('COMMIT');
-    return { ...product, businessAccountIds };
+    return { ...product, stock: p.totalStock * businessAccountIds.length, businessAccountIds };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -279,6 +326,7 @@ exports.update = async (idValue, body, context = {}) => {
 
   try {
     await client.query('BEGIN');
+    p.categoryId = await resolveCategoryId(client, p);
 
     const { rows } = await client.query(
       `UPDATE products
@@ -291,6 +339,7 @@ exports.update = async (idValue, body, context = {}) => {
            length = CASE WHEN $18 THEN $7 ELSE length END,
            width = CASE WHEN $18 THEN $8 ELSE width END,
            height = CASE WHEN $18 THEN $9 ELSE height END,
+           depth = CASE WHEN $18 THEN $20 ELSE depth END,
            dimension_unit = CASE
              WHEN $18 THEN $10
              ELSE dimension_unit
@@ -301,9 +350,8 @@ exports.update = async (idValue, body, context = {}) => {
            selling_price = $14,
            production_cost = $15,
            min_stock_level = $16,
-           total_stock = $17,
            updated_at = now()
-       WHERE id = $19
+       WHERE id = $19 AND $17::numeric IS NOT NULL
        RETURNING ${productFields}`,
       [
         p.code,
@@ -325,11 +373,35 @@ exports.update = async (idValue, body, context = {}) => {
         p.totalStock,
         p.dimensionFieldsProvided,
         id,
+        p.depth,
       ]
     );
 
     if (!rows.length) {
       throw ApiError.notFound('Product not found');
+    }
+
+    // Stock is edited per account: only when one account is selected, so the
+    // quantity shown in the form is that account's stock.
+    if (context.accountId) {
+      const cur = await client.query(
+        `SELECT quantity FROM account_stock
+          WHERE business_account_id = $1 AND product_id = $2`,
+        [context.accountId, id]
+      );
+      const current = cur.rows.length ? Number(cur.rows[0].quantity) : 0;
+      const delta = p.totalStock - current;
+      if (delta !== 0) {
+        await client.query(
+          `INSERT INTO stock_movements (
+             business_account_id, product_id, movement_type, quantity,
+             ref_type, notes, created_by
+           )
+           VALUES ($1, $2, 'adjustment', $3, 'product_edit',
+                   'Stock changed from product edit', $4)`,
+          [context.accountId, id, delta, context.userId || null]
+        );
+      }
     }
 
     await client.query(

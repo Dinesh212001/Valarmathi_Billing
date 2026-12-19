@@ -22,6 +22,7 @@ exports.create = asyncHandler(async (req, res) => {
     authorizedAccountIds: req.user?.businessAccountIds || req.businessAccountIds || [],
     scopedAccountIds: req.businessAccountIds || [],
     hasAccountFilter: Boolean(req.hasExplicitAccountFilter),
+    userId: req.user?.id,
   });
   return ok(res, data);
 });
@@ -29,6 +30,8 @@ exports.create = asyncHandler(async (req, res) => {
 exports.update = asyncHandler(async (req, res) => {
   const data = await service.update(req.params.id, req.body || {}, {
     authorizedAccountIds: req.user?.businessAccountIds || req.businessAccountIds || [],
+    accountId: req.accountId || null,
+    userId: req.user?.id,
   });
   return ok(res, data);
 });
