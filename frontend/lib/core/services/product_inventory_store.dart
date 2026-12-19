@@ -12,6 +12,7 @@ class SharedFurnitureProduct {
   // Separate dimensions used by the Products screen.
   final double? length;
   final double? width;
+  final double? depth;
   final double? height;
   final String dimensionUnit;
 
@@ -32,6 +33,7 @@ class SharedFurnitureProduct {
     required this.dimensions,
     this.length,
     this.width,
+    this.depth,
     this.height,
     this.dimensionUnit = 'cm',
     required this.price,
@@ -55,6 +57,7 @@ class SharedFurnitureProduct {
       dimensions: json['dimensions']?.toString() ?? '',
       length: readNullableDouble(json['length']),
       width: readNullableDouble(json['width']),
+      depth: readNullableDouble(json['depth']),
       height: readNullableDouble(json['height']),
       dimensionUnit: json['dimensionUnit']?.toString() ?? 'cm',
       price: (json['price'] as num?)?.toDouble() ??
@@ -80,6 +83,7 @@ class SharedFurnitureProduct {
         'dimensions': dimensions,
         'length': length,
         'width': width,
+        'depth': depth,
         'height': height,
         'dimensionUnit': dimensionUnit,
         'price': price,
